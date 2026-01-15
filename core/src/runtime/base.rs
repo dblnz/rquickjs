@@ -1,7 +1,8 @@
 //! QuickJS runtime related types.
 
 use super::{
-    opaque::Opaque, raw::RawRuntime, InterruptHandler, MemoryUsage, PromiseHook, RejectionTracker,
+    opaque::Opaque, raw::RawRuntime, InterruptHandler, MemoryUsage, OPChangedHandler, PromiseHook,
+    RejectionTracker,
 };
 use crate::allocator::Allocator;
 #[cfg(feature = "loader")]
@@ -139,6 +140,26 @@ impl Runtime {
     pub fn set_gc_threshold(&self, threshold: usize) {
         unsafe {
             self.inner.lock().set_gc_threshold(threshold);
+        }
+    }
+
+    /// Set a callback which is called when an operation changes.
+    ///
+    /// The callback receives: `(op, filename, funcname, line, column)` and should return
+    /// a status code (0 to continue normally).
+    ///
+    /// # Example
+    /// ```ignore
+    /// runtime.set_operation_changed(&ctx, Some(Box::new(|op, filename, funcname, line, col| {
+    ///     println!("Op: {}, {}:{} @ {}:{}", op, filename, funcname, line, col);
+    ///     0 // continue normally
+    /// })));
+    /// ```
+    pub fn set_operation_changed(&self, ctx: &Context, handler: Option<OPChangedHandler>) {
+        unsafe {
+            self.inner
+                .lock()
+                .set_operation_changed(ctx.as_raw().as_ptr(), handler);
         }
     }
 

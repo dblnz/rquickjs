@@ -51,5 +51,20 @@ pub type InterruptHandler = Box<dyn FnMut() -> bool + 'static>;
 #[cfg(feature = "parallel")]
 pub type InterruptHandler = Box<dyn FnMut() -> bool + Send + 'static>;
 
+/// The type of the operation changed handler.
+///
+/// Called when the JS engine executes an operation (for debugging/profiling).
+/// Arguments are: `(op, filename, funcname, line, column)`
+/// Returns an integer status code (0 to continue normally).
+#[cfg(not(feature = "parallel"))]
+pub type OPChangedHandler = Box<dyn FnMut(u8, &str, &str, u32, u32) -> i32 + 'static>;
+/// The type of the operation changed handler.
+///
+/// Called when the JS engine executes an operation (for debugging/profiling).
+/// Arguments are: `(op, filename, funcname, line, column)`
+/// Returns an integer status code (0 to continue normally).
+#[cfg(feature = "parallel")]
+pub type OPChangedHandler = Box<dyn FnMut(u8, &str, &str, u32, u32) -> i32 + Send + 'static>;
+
 /// A struct with information about the runtimes memory usage.
 pub type MemoryUsage = crate::qjs::JSMemoryUsage;

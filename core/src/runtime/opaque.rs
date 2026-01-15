@@ -6,7 +6,8 @@ use crate::{
 use super::{
     exotic::ExoticMethodsHolder,
     userdata::{UserDataGuard, UserDataMap},
-    InterruptHandler, PromiseHook, PromiseHookType, RejectionTracker, UserDataError,
+    InterruptHandler, OPChangedHandler, PromiseHook, PromiseHookType, RejectionTracker,
+    UserDataError,
 };
 use alloc::boxed::Box;
 use core::{
@@ -45,6 +46,9 @@ pub(crate) struct Opaque<'js> {
     /// The user provided interrupt handler, if any.
     interrupt_handler: UnsafeCell<Option<InterruptHandler>>,
 
+    /// The user provided operation changed handler, if any.
+    op_changed_handler: UnsafeCell<Option<OPChangedHandler>>,
+
     /// The class id for rust classes.
     class_id: qjs::JSClassID,
     /// The class id for rust classes which can be called.
@@ -74,6 +78,8 @@ impl<'js> Opaque<'js> {
             rejection_tracker: UnsafeCell::new(None),
 
             interrupt_handler: UnsafeCell::new(None),
+
+            op_changed_handler: UnsafeCell::new(None),
 
             class_id: qjs::JS_INVALID_CLASS_ID,
             callable_class_id: qjs::JS_INVALID_CLASS_ID,
@@ -239,6 +245,23 @@ impl<'js> Opaque<'js> {
         unsafe { (*self.interrupt_handler.get()).as_mut().unwrap()() }
     }
 
+    pub fn set_op_changed_handler(&self, handler: Option<OPChangedHandler>) {
+        unsafe { (*self.op_changed_handler.get()) = handler }
+    }
+
+    pub fn run_op_changed_handler(
+        &self,
+        op: u8,
+        filename: &str,
+        funcname: &str,
+        line: u32,
+        col: u32,
+    ) -> i32 {
+        unsafe {
+            (*self.op_changed_handler.get()).as_mut().unwrap()(op, filename, funcname, line, col)
+        }
+    }
+
     #[allow(dead_code)] // not used in no_std
     pub fn set_panic(&self, panic: Box<dyn Any + Send + 'static>) {
         self.panic.set(Some(panic))
@@ -284,6 +307,7 @@ impl<'js> Opaque<'js> {
     pub fn clear(&mut self) {
         self.rejection_tracker.get_mut().take();
         self.interrupt_handler.get_mut().take();
+        self.op_changed_handler.get_mut().take();
         self.panic.take();
         self.prototypes.get_mut().clear();
         #[cfg(feature = "futures")]
