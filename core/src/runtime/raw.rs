@@ -12,7 +12,10 @@ use crate::{
     Ctx, Error, Result, Value,
 };
 
-use super::{opaque::Opaque, InterruptHandler, PromiseHook, PromiseHookType, RejectionTracker};
+use super::{
+    opaque::Opaque, InterruptHandler, OPChangedHandler, PromiseHook, PromiseHookType,
+    RejectionTracker,
+};
 
 const DUMP_BYTECODE_FINAL: u64 = 0x01;
 const DUMP_BYTECODE_PASS2: u64 = 0x02;
@@ -259,6 +262,68 @@ impl RawRuntime {
     /// Set a memory threshold for garbage collection.
     pub unsafe fn set_gc_threshold(&self, threshold: usize) {
         qjs::JS_SetGCThreshold(self.rt.as_ptr(), threshold as _);
+    }
+
+    /// Set a callback to notify the runtime that an operation has changed.
+    ///
+    /// The callback receives: `(op, filename, funcname, line, column)` and returns a status code.
+    pub unsafe fn set_operation_changed(
+        &self,
+        ctx: *mut qjs::JSContext,
+        handler: Option<OPChangedHandler>,
+    ) {
+        unsafe extern "C" fn op_changed_handler_trampoline(
+            op: u8,
+            filename: *const ::core::ffi::c_char,
+            funcname: *const ::core::ffi::c_char,
+            line: ::core::ffi::c_int,
+            col: ::core::ffi::c_int,
+            opaque: *mut ::core::ffi::c_void,
+        ) -> ::core::ffi::c_int {
+            let opaque = NonNull::new_unchecked(opaque).cast::<Opaque>();
+
+            let result = crate::util::catch_unwind(AssertUnwindSafe(move || {
+                // Convert C strings to Rust &str
+                let filename = if filename.is_null() {
+                    ""
+                } else {
+                    core::ffi::CStr::from_ptr(filename)
+                        .to_str()
+                        .unwrap_or("")
+                };
+                let funcname = if funcname.is_null() {
+                    ""
+                } else {
+                    core::ffi::CStr::from_ptr(funcname)
+                        .to_str()
+                        .unwrap_or("")
+                };
+
+                opaque.as_ref().run_op_changed_handler(
+                    op,
+                    filename,
+                    funcname,
+                    line as u32,
+                    col as u32,
+                )
+            }));
+
+            match result {
+                Ok(ret) => ret,
+                Err(panic) => {
+                    opaque.as_ref().set_panic(panic);
+                    // Return non-zero to signal an error/interrupt
+                    -1
+                }
+            }
+        }
+
+        qjs::JS_SetOPChangedHandler(
+            ctx,
+            handler.as_ref().map(|_| op_changed_handler_trampoline as _),
+            qjs::JS_GetRuntimeOpaque(self.rt.as_ptr()),
+        );
+        self.get_opaque().set_op_changed_handler(handler);
     }
 
     /// Set dump flags.
