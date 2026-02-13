@@ -3,6 +3,7 @@
 mod base;
 mod builder;
 mod ctx;
+mod debug;
 mod owner;
 
 #[cfg(feature = "futures")]
@@ -25,6 +26,7 @@ pub trait MultiWith<'js> {
 pub use base::Context;
 pub use builder::{intrinsic, ContextBuilder, Intrinsic};
 pub use ctx::{Ctx, EvalOptions};
+pub use debug::LocalVar;
 
 #[cfg(feature = "futures")]
 pub use r#async::AsyncContext;

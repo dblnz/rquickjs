@@ -303,6 +303,56 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn JS_GetFunctionProto(ctx: *mut JSContext) -> JSValue;
 }
+pub type JSDebugTraceFunc = ::core::option::Option<
+    unsafe extern "C" fn(
+        ctx: *mut JSContext,
+        filename: *const ::core::ffi::c_char,
+        funcname: *const ::core::ffi::c_char,
+        line: ::core::ffi::c_int,
+        col: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int,
+>;
+unsafe extern "C" {
+    pub fn JS_SetDebugTraceHandler(ctx: *mut JSContext, cb: JSDebugTraceFunc);
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct JSDebugLocalVar {
+    pub name: *const ::core::ffi::c_char,
+    pub value: JSValue,
+    pub is_arg: ::core::ffi::c_int,
+    pub scope_level: ::core::ffi::c_int,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of JSDebugLocalVar"][::core::mem::size_of::<JSDebugLocalVar>() - 20usize];
+    ["Alignment of JSDebugLocalVar"][::core::mem::align_of::<JSDebugLocalVar>() - 4usize];
+    ["Offset of field: JSDebugLocalVar::name"]
+        [::core::mem::offset_of!(JSDebugLocalVar, name) - 0usize];
+    ["Offset of field: JSDebugLocalVar::value"]
+        [::core::mem::offset_of!(JSDebugLocalVar, value) - 4usize];
+    ["Offset of field: JSDebugLocalVar::is_arg"]
+        [::core::mem::offset_of!(JSDebugLocalVar, is_arg) - 12usize];
+    ["Offset of field: JSDebugLocalVar::scope_level"]
+        [::core::mem::offset_of!(JSDebugLocalVar, scope_level) - 16usize];
+};
+unsafe extern "C" {
+    pub fn JS_GetStackDepth(ctx: *mut JSContext) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn JS_GetLocalVariablesAtLevel(
+        ctx: *mut JSContext,
+        level: ::core::ffi::c_int,
+        pcount: *mut ::core::ffi::c_int,
+    ) -> *mut JSDebugLocalVar;
+}
+unsafe extern "C" {
+    pub fn JS_FreeLocalVariables(
+        ctx: *mut JSContext,
+        vars: *mut JSDebugLocalVar,
+        count: ::core::ffi::c_int,
+    );
+}
 unsafe extern "C" {
     pub fn JS_NewContextRaw(rt: *mut JSRuntime) -> *mut JSContext;
 }

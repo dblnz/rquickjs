@@ -251,6 +251,7 @@ impl<'js> Opaque<'js> {
 
     pub fn run_op_changed_handler(
         &self,
+        ctx: Ctx<'_>,
         op: u8,
         filename: &str,
         funcname: &str,
@@ -258,7 +259,9 @@ impl<'js> Opaque<'js> {
         col: u32,
     ) -> i32 {
         unsafe {
-            (*self.op_changed_handler.get()).as_mut().unwrap()(op, filename, funcname, line, col)
+            (*self.op_changed_handler.get()).as_mut().unwrap()(
+                ctx, op, filename, funcname, line, col,
+            )
         }
     }
 

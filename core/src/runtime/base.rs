@@ -145,12 +145,12 @@ impl Runtime {
 
     /// Set a callback which is called when an operation changes.
     ///
-    /// The callback receives: `(op, filename, funcname, line, column)` and should return
+    /// The callback receives: `(ctx, op, filename, funcname, line, column)` and should return
     /// a status code (0 to continue normally).
     ///
     /// # Example
     /// ```ignore
-    /// runtime.set_operation_changed(&ctx, Some(Box::new(|op, filename, funcname, line, col| {
+    /// runtime.set_operation_changed(&ctx, Some(Box::new(|ctx, op, filename, funcname, line, col| {
     ///     println!("Op: {}, {}:{} @ {}:{}", op, filename, funcname, line, col);
     ///     0 // continue normally
     /// })));

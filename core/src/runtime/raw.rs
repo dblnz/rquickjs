@@ -273,13 +273,14 @@ impl RawRuntime {
 
     /// Set a callback to notify the runtime that an operation has changed.
     ///
-    /// The callback receives: `(op, filename, funcname, line, column)` and returns a status code.
+    /// The callback receives: `(ctx, op, filename, funcname, line, column)` and returns a status code.
     pub unsafe fn set_operation_changed(
         &self,
         ctx: *mut qjs::JSContext,
         handler: Option<OPChangedHandler>,
     ) {
         unsafe extern "C" fn op_changed_handler_trampoline(
+            ctx: *mut qjs::JSContext,
             op: u8,
             filename: *const ::core::ffi::c_char,
             funcname: *const ::core::ffi::c_char,
@@ -290,6 +291,8 @@ impl RawRuntime {
             let opaque = NonNull::new_unchecked(opaque).cast::<Opaque>();
 
             let result = crate::util::catch_unwind(AssertUnwindSafe(move || {
+                let ctx = Ctx::from_ptr(ctx);
+
                 // Convert C strings to Rust &str
                 let filename = if filename.is_null() {
                     ""
@@ -307,6 +310,7 @@ impl RawRuntime {
                 };
 
                 opaque.as_ref().run_op_changed_handler(
+                    ctx,
                     op,
                     filename,
                     funcname,
