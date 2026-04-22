@@ -63,9 +63,15 @@ impl<'js> Ctx<'js> {
     pub fn local_variables_at_level(&self, level: i32) -> Option<Vec<LocalVar<'js>>> {
         unsafe {
             let mut count: ::core::ffi::c_int = 0;
-            let vars_ptr = qjs::JS_GetLocalVariablesAtLevel(self.as_ptr(), level, &mut count);
+            let mut vars_ptr: *mut qjs::JSDebugLocalVar = core::ptr::null_mut();
+            let ret = qjs::JS_GetLocalVariablesAtLevel(
+                self.as_ptr(),
+                level,
+                &mut vars_ptr,
+                &mut count,
+            );
 
-            if vars_ptr.is_null() || count <= 0 {
+            if ret < 0 || vars_ptr.is_null() || count <= 0 {
                 return None;
             }
 
@@ -92,7 +98,7 @@ impl<'js> Ctx<'js> {
                 result.push(LocalVar {
                     name,
                     value,
-                    is_arg: var.is_arg != 0,
+                    is_arg: var.is_arg,
                     scope_level: var.scope_level,
                 });
             }

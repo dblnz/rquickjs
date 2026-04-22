@@ -4,18 +4,18 @@ use core::{mem, panic::AssertUnwindSafe, ptr::NonNull, result::Result as StdResu
 
 use rquickjs_sys::JSPromiseHookType;
 
-use crate::allocator::{Allocator, AllocatorHolder};
 #[cfg(feature = "loader")]
 use crate::loader::{Loader, LoaderHolder, Resolver};
+use crate::{
+    allocator::{Allocator, AllocatorHolder},
+    runtime::DebugTraceHandler,
+};
 use crate::{
     qjs::{self, size_t},
     Ctx, Error, Result, Value,
 };
 
-use super::{
-    opaque::Opaque, InterruptHandler, OPChangedHandler, PromiseHook, PromiseHookType,
-    RejectionTracker,
-};
+use super::{opaque::Opaque, InterruptHandler, PromiseHook, PromiseHookType, RejectionTracker};
 
 const DUMP_BYTECODE_FINAL: u64 = 0x01;
 const DUMP_BYTECODE_PASS2: u64 = 0x02;
@@ -274,49 +274,63 @@ impl RawRuntime {
     /// Set a callback to notify the runtime that an operation has changed.
     ///
     /// The callback receives: `(ctx, op, filename, funcname, line, column)` and returns a status code.
-    pub unsafe fn set_operation_changed(
+    pub unsafe fn set_debug_trace_handler(
         &self,
         ctx: *mut qjs::JSContext,
-        handler: Option<OPChangedHandler>,
+        handler: Option<DebugTraceHandler>,
     ) {
-        unsafe extern "C" fn op_changed_handler_trampoline(
+        unsafe extern "C" fn set_debug_trace_handler_trampoline(
             ctx: *mut qjs::JSContext,
-            op: u8,
-            filename: *const ::core::ffi::c_char,
-            funcname: *const ::core::ffi::c_char,
+            filename: qjs::JSAtom,
+            funcname: qjs::JSAtom,
             line: ::core::ffi::c_int,
             col: ::core::ffi::c_int,
-            opaque: *mut ::core::ffi::c_void,
+            _flags: ::core::ffi::c_int,
+            _opaque: *mut ::core::ffi::c_void,
         ) -> ::core::ffi::c_int {
-            let opaque = NonNull::new_unchecked(opaque).cast::<Opaque>();
+            let rt = qjs::JS_GetRuntime(ctx);
+            let opaque = NonNull::new_unchecked(qjs::JS_GetRuntimeOpaque(rt)).cast::<Opaque>();
 
             let result = crate::util::catch_unwind(AssertUnwindSafe(move || {
-                let ctx = Ctx::from_ptr(ctx);
+                // Convert the filename/funcname atoms to C strings. They are
+                // only valid for the duration of the callback, so convert and
+                // free them here.
+                let filename_ptr =
+                    qjs::JS_AtomToCStringLen(ctx, core::ptr::null_mut(), filename);
+                let funcname_ptr =
+                    qjs::JS_AtomToCStringLen(ctx, core::ptr::null_mut(), funcname);
 
-                // Convert C strings to Rust &str
-                let filename = if filename.is_null() {
+                let filename = if filename_ptr.is_null() {
                     ""
                 } else {
-                    core::ffi::CStr::from_ptr(filename)
+                    core::ffi::CStr::from_ptr(filename_ptr)
                         .to_str()
                         .unwrap_or("")
                 };
-                let funcname = if funcname.is_null() {
+                let funcname = if funcname_ptr.is_null() {
                     ""
                 } else {
-                    core::ffi::CStr::from_ptr(funcname)
+                    core::ffi::CStr::from_ptr(funcname_ptr)
                         .to_str()
                         .unwrap_or("")
                 };
 
-                opaque.as_ref().run_op_changed_handler(
-                    ctx,
-                    op,
+                let ret = opaque.as_ref().run_debug_trace_handler(
+                    Ctx::from_ptr(ctx),
                     filename,
                     funcname,
-                    line as u32,
-                    col as u32,
-                )
+                    line as i32,
+                    col as i32,
+                );
+
+                if !filename_ptr.is_null() {
+                    qjs::JS_FreeCString(ctx, filename_ptr);
+                }
+                if !funcname_ptr.is_null() {
+                    qjs::JS_FreeCString(ctx, funcname_ptr);
+                }
+
+                ret
             }));
 
             match result {
@@ -329,12 +343,14 @@ impl RawRuntime {
             }
         }
 
-        qjs::JS_SetOPChangedHandler(
+        qjs::JS_SetDebugTraceHandler(
             ctx,
-            handler.as_ref().map(|_| op_changed_handler_trampoline as _),
-            qjs::JS_GetRuntimeOpaque(self.rt.as_ptr()),
+            handler
+                .as_ref()
+                .map(|_| set_debug_trace_handler_trampoline as _),
+            core::ptr::null_mut(),
         );
-        self.get_opaque().set_op_changed_handler(handler);
+        self.get_opaque().set_debug_trace_handler(handler);
     }
 
     /// Set dump flags.

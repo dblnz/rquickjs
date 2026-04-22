@@ -1,7 +1,7 @@
 //! QuickJS runtime related types.
 
 use super::{
-    opaque::Opaque, raw::RawRuntime, InterruptHandler, MemoryUsage, OPChangedHandler, PromiseHook,
+    opaque::Opaque, raw::RawRuntime, DebugTraceHandler, InterruptHandler, MemoryUsage, PromiseHook,
     RejectionTracker,
 };
 use crate::allocator::Allocator;
@@ -143,23 +143,23 @@ impl Runtime {
         }
     }
 
-    /// Set a callback which is called when an operation changes.
+    /// Set a callback which is called when the interpreter hits a debug trace opcode.
     ///
-    /// The callback receives: `(ctx, op, filename, funcname, line, column)` and should return
+    /// The callback receives: `(ctx, filename, funcname, line, column)` and should return
     /// a status code (0 to continue normally).
     ///
     /// # Example
     /// ```ignore
-    /// runtime.set_operation_changed(&ctx, Some(Box::new(|ctx, op, filename, funcname, line, col| {
-    ///     println!("Op: {}, {}:{} @ {}:{}", op, filename, funcname, line, col);
+    /// runtime.set_debug_trace_handler(&ctx, Some(Box::new(|ctx, filename, funcname, line, col| {
+    ///     println!("{}:{} @ {}:{}", filename, funcname, line, col);
     ///     0 // continue normally
     /// })));
     /// ```
-    pub fn set_operation_changed(&self, ctx: &Context, handler: Option<OPChangedHandler>) {
+    pub fn set_debug_trace_handler(&self, ctx: &Context, handler: Option<DebugTraceHandler>) {
         unsafe {
             self.inner
                 .lock()
-                .set_operation_changed(ctx.as_raw().as_ptr(), handler);
+                .set_debug_trace_handler(ctx.as_raw().as_ptr(), handler);
         }
     }
 

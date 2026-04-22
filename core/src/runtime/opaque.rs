@@ -1,13 +1,14 @@
 use crate::{
     class::{self, ffi::VTable, JsClass},
-    qjs, Ctx, Error, JsLifetime, Object, Value,
+    qjs,
+    runtime::DebugTraceHandler,
+    Ctx, Error, JsLifetime, Object, Value,
 };
 
 use super::{
     exotic::ExoticMethodsHolder,
     userdata::{UserDataGuard, UserDataMap},
-    InterruptHandler, OPChangedHandler, PromiseHook, PromiseHookType, RejectionTracker,
-    UserDataError,
+    InterruptHandler, PromiseHook, PromiseHookType, RejectionTracker, UserDataError,
 };
 use alloc::boxed::Box;
 use core::{
@@ -47,7 +48,7 @@ pub(crate) struct Opaque<'js> {
     interrupt_handler: UnsafeCell<Option<InterruptHandler>>,
 
     /// The user provided operation changed handler, if any.
-    op_changed_handler: UnsafeCell<Option<OPChangedHandler>>,
+    debug_trace_handler: UnsafeCell<Option<DebugTraceHandler>>,
 
     /// The class id for rust classes.
     class_id: qjs::JSClassID,
@@ -79,7 +80,7 @@ impl<'js> Opaque<'js> {
 
             interrupt_handler: UnsafeCell::new(None),
 
-            op_changed_handler: UnsafeCell::new(None),
+            debug_trace_handler: UnsafeCell::new(None),
 
             class_id: qjs::JS_INVALID_CLASS_ID,
             callable_class_id: qjs::JS_INVALID_CLASS_ID,
@@ -245,23 +246,20 @@ impl<'js> Opaque<'js> {
         unsafe { (*self.interrupt_handler.get()).as_mut().unwrap()() }
     }
 
-    pub fn set_op_changed_handler(&self, handler: Option<OPChangedHandler>) {
-        unsafe { (*self.op_changed_handler.get()) = handler }
+    pub fn set_debug_trace_handler(&self, handler: Option<DebugTraceHandler>) {
+        unsafe { (*self.debug_trace_handler.get()) = handler }
     }
 
-    pub fn run_op_changed_handler(
+    pub fn run_debug_trace_handler(
         &self,
         ctx: Ctx<'_>,
-        op: u8,
         filename: &str,
         funcname: &str,
-        line: u32,
-        col: u32,
+        line: i32,
+        col: i32,
     ) -> i32 {
         unsafe {
-            (*self.op_changed_handler.get()).as_mut().unwrap()(
-                ctx, op, filename, funcname, line, col,
-            )
+            (*self.debug_trace_handler.get()).as_mut().unwrap()(ctx, filename, funcname, line, col)
         }
     }
 
@@ -310,7 +308,7 @@ impl<'js> Opaque<'js> {
     pub fn clear(&mut self) {
         self.rejection_tracker.get_mut().take();
         self.interrupt_handler.get_mut().take();
-        self.op_changed_handler.get_mut().take();
+        self.debug_trace_handler.get_mut().take();
         self.panic.take();
         self.prototypes.get_mut().clear();
         #[cfg(feature = "futures")]

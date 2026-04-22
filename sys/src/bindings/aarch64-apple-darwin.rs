@@ -54,6 +54,7 @@ pub const JS_DUMP_OBJECTS: u32 = 131072;
 pub const JS_DUMP_ATOMS: u32 = 262144;
 pub const JS_DUMP_SHAPES: u32 = 524288;
 pub const JS_ABORT_ON_LEAKS: u32 = 1097728;
+pub const JS_DEBUG_TRACE_DEBUGGER_STMT: u32 = 1;
 pub const JS_ATOM_NULL: u32 = 0;
 pub const JS_CALL_FLAG_CONSTRUCTOR: u32 = 1;
 pub const JS_EVAL_OPTIONS_VERSION: u32 = 1;
@@ -337,21 +338,28 @@ unsafe extern "C" {
 pub type JSDebugTraceFunc = ::core::option::Option<
     unsafe extern "C" fn(
         ctx: *mut JSContext,
-        filename: *const ::core::ffi::c_char,
-        funcname: *const ::core::ffi::c_char,
+        filename: JSAtom,
+        funcname: JSAtom,
         line: ::core::ffi::c_int,
         col: ::core::ffi::c_int,
+        flags: ::core::ffi::c_int,
+        opaque: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int,
 >;
 unsafe extern "C" {
-    pub fn JS_SetDebugTraceHandler(ctx: *mut JSContext, cb: JSDebugTraceFunc);
+    pub fn JS_SetDebugTraceHandler(
+        ctx: *mut JSContext,
+        cb: JSDebugTraceFunc,
+        opaque: *mut ::core::ffi::c_void,
+    );
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct JSDebugLocalVar {
     pub name: *const ::core::ffi::c_char,
     pub value: JSValue,
-    pub is_arg: ::core::ffi::c_int,
+    pub is_arg: bool,
+    pub is_closure: bool,
     pub scope_level: ::core::ffi::c_int,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -364,6 +372,8 @@ const _: () = {
         [::core::mem::offset_of!(JSDebugLocalVar, value) - 8usize];
     ["Offset of field: JSDebugLocalVar::is_arg"]
         [::core::mem::offset_of!(JSDebugLocalVar, is_arg) - 24usize];
+    ["Offset of field: JSDebugLocalVar::is_closure"]
+        [::core::mem::offset_of!(JSDebugLocalVar, is_closure) - 25usize];
     ["Offset of field: JSDebugLocalVar::scope_level"]
         [::core::mem::offset_of!(JSDebugLocalVar, scope_level) - 28usize];
 };
@@ -374,8 +384,9 @@ unsafe extern "C" {
     pub fn JS_GetLocalVariablesAtLevel(
         ctx: *mut JSContext,
         level: ::core::ffi::c_int,
+        pvars: *mut *mut JSDebugLocalVar,
         pcount: *mut ::core::ffi::c_int,
-    ) -> *mut JSDebugLocalVar;
+    ) -> ::core::ffi::c_int;
 }
 unsafe extern "C" {
     pub fn JS_FreeLocalVariables(
@@ -383,6 +394,23 @@ unsafe extern "C" {
         vars: *mut JSDebugLocalVar,
         count: ::core::ffi::c_int,
     );
+}
+unsafe extern "C" {
+    pub fn JS_SetVariableAtLevel(
+        ctx: *mut JSContext,
+        level: ::core::ffi::c_int,
+        name: *const ::core::ffi::c_char,
+        value: JSValue,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn JS_EvalInStackFrame(
+        ctx: *mut JSContext,
+        level: ::core::ffi::c_int,
+        input: *const ::core::ffi::c_char,
+        input_len: size_t,
+        filename: *const ::core::ffi::c_char,
+    ) -> JSValue;
 }
 unsafe extern "C" {
     pub fn JS_NewContextRaw(rt: *mut JSRuntime) -> *mut JSContext;

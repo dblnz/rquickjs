@@ -54,6 +54,7 @@ pub const JS_DUMP_OBJECTS: u32 = 131072;
 pub const JS_DUMP_ATOMS: u32 = 262144;
 pub const JS_DUMP_SHAPES: u32 = 524288;
 pub const JS_ABORT_ON_LEAKS: u32 = 1097728;
+pub const JS_DEBUG_TRACE_DEBUGGER_STMT: u32 = 1;
 pub const JS_ATOM_NULL: u32 = 0;
 pub const JS_CALL_FLAG_CONSTRUCTOR: u32 = 1;
 pub const JS_EVAL_OPTIONS_VERSION: u32 = 1;
@@ -336,21 +337,28 @@ unsafe extern "C" {
 pub type JSDebugTraceFunc = ::core::option::Option<
     unsafe extern "C" fn(
         ctx: *mut JSContext,
-        filename: *const ::core::ffi::c_char,
-        funcname: *const ::core::ffi::c_char,
+        filename: JSAtom,
+        funcname: JSAtom,
         line: ::core::ffi::c_int,
         col: ::core::ffi::c_int,
+        flags: ::core::ffi::c_int,
+        opaque: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int,
 >;
 unsafe extern "C" {
-    pub fn JS_SetDebugTraceHandler(ctx: *mut JSContext, cb: JSDebugTraceFunc);
+    pub fn JS_SetDebugTraceHandler(
+        ctx: *mut JSContext,
+        cb: JSDebugTraceFunc,
+        opaque: *mut ::core::ffi::c_void,
+    );
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct JSDebugLocalVar {
     pub name: *const ::core::ffi::c_char,
     pub value: JSValue,
-    pub is_arg: ::core::ffi::c_int,
+    pub is_arg: bool,
+    pub is_closure: bool,
     pub scope_level: ::core::ffi::c_int,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -363,6 +371,8 @@ const _: () = {
         [::core::mem::offset_of!(JSDebugLocalVar, value) - 8usize];
     ["Offset of field: JSDebugLocalVar::is_arg"]
         [::core::mem::offset_of!(JSDebugLocalVar, is_arg) - 24usize];
+    ["Offset of field: JSDebugLocalVar::is_closure"]
+        [::core::mem::offset_of!(JSDebugLocalVar, is_closure) - 25usize];
     ["Offset of field: JSDebugLocalVar::scope_level"]
         [::core::mem::offset_of!(JSDebugLocalVar, scope_level) - 28usize];
 };
@@ -373,8 +383,9 @@ unsafe extern "C" {
     pub fn JS_GetLocalVariablesAtLevel(
         ctx: *mut JSContext,
         level: ::core::ffi::c_int,
+        pvars: *mut *mut JSDebugLocalVar,
         pcount: *mut ::core::ffi::c_int,
-    ) -> *mut JSDebugLocalVar;
+    ) -> ::core::ffi::c_int;
 }
 unsafe extern "C" {
     pub fn JS_FreeLocalVariables(
@@ -382,6 +393,23 @@ unsafe extern "C" {
         vars: *mut JSDebugLocalVar,
         count: ::core::ffi::c_int,
     );
+}
+unsafe extern "C" {
+    pub fn JS_SetVariableAtLevel(
+        ctx: *mut JSContext,
+        level: ::core::ffi::c_int,
+        name: *const ::core::ffi::c_char,
+        value: JSValue,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn JS_EvalInStackFrame(
+        ctx: *mut JSContext,
+        level: ::core::ffi::c_int,
+        input: *const ::core::ffi::c_char,
+        input_len: size_t,
+        filename: *const ::core::ffi::c_char,
+    ) -> JSValue;
 }
 unsafe extern "C" {
     pub fn JS_NewContextRaw(rt: *mut JSRuntime) -> *mut JSContext;
@@ -1451,7 +1479,7 @@ pub const JSTypedArrayEnum_JS_TYPED_ARRAY_BIG_UINT64: JSTypedArrayEnum = 8;
 pub const JSTypedArrayEnum_JS_TYPED_ARRAY_FLOAT16: JSTypedArrayEnum = 9;
 pub const JSTypedArrayEnum_JS_TYPED_ARRAY_FLOAT32: JSTypedArrayEnum = 10;
 pub const JSTypedArrayEnum_JS_TYPED_ARRAY_FLOAT64: JSTypedArrayEnum = 11;
-pub type JSTypedArrayEnum = ::core::ffi::c_int;
+pub type JSTypedArrayEnum = ::core::ffi::c_uint;
 unsafe extern "C" {
     pub fn JS_NewTypedArray(
         ctx: *mut JSContext,
@@ -1554,7 +1582,7 @@ pub const JSPromiseHookType_JS_PROMISE_HOOK_INIT: JSPromiseHookType = 0;
 pub const JSPromiseHookType_JS_PROMISE_HOOK_BEFORE: JSPromiseHookType = 1;
 pub const JSPromiseHookType_JS_PROMISE_HOOK_AFTER: JSPromiseHookType = 2;
 pub const JSPromiseHookType_JS_PROMISE_HOOK_RESOLVE: JSPromiseHookType = 3;
-pub type JSPromiseHookType = ::core::ffi::c_int;
+pub type JSPromiseHookType = ::core::ffi::c_uint;
 pub type JSPromiseHook = ::core::option::Option<
     unsafe extern "C" fn(
         ctx: *mut JSContext,
@@ -1795,7 +1823,7 @@ pub const JSCFunctionEnum_JS_CFUNC_setter: JSCFunctionEnum = 9;
 pub const JSCFunctionEnum_JS_CFUNC_getter_magic: JSCFunctionEnum = 10;
 pub const JSCFunctionEnum_JS_CFUNC_setter_magic: JSCFunctionEnum = 11;
 pub const JSCFunctionEnum_JS_CFUNC_iterator_next: JSCFunctionEnum = 12;
-pub type JSCFunctionEnum = ::core::ffi::c_int;
+pub type JSCFunctionEnum = ::core::ffi::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union JSCFunctionType {
@@ -2381,4 +2409,4 @@ pub const JS_ATOM_Symbol_asyncIterator: _bindgen_ty_2 = 239;
 pub const JS_ATOM_Symbol_dispose: _bindgen_ty_2 = 240;
 pub const JS_ATOM_Symbol_asyncDispose: _bindgen_ty_2 = 241;
 pub const JS_ATOM_END: _bindgen_ty_2 = 242;
-pub type _bindgen_ty_2 = ::core::ffi::c_int;
+pub type _bindgen_ty_2 = ::core::ffi::c_uint;
