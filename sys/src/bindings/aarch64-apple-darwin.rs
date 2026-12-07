@@ -55,6 +55,7 @@ pub const JS_DUMP_ATOMS: u32 = 262144;
 pub const JS_DUMP_SHAPES: u32 = 524288;
 pub const JS_ABORT_ON_LEAKS: u32 = 1097728;
 pub const JS_DEBUG_TRACE_DEBUGGER_STMT: u32 = 1;
+pub const JS_DEBUG_TRACE_AFTER_CALL: u32 = 2;
 pub const JS_ATOM_NULL: u32 = 0;
 pub const JS_CALL_FLAG_CONSTRUCTOR: u32 = 1;
 pub const JS_EVAL_OPTIONS_VERSION: u32 = 1;
@@ -352,6 +353,9 @@ unsafe extern "C" {
         cb: JSDebugTraceFunc,
         opaque: *mut ::core::ffi::c_void,
     );
+}
+unsafe extern "C" {
+    pub fn JS_SetDebugTraceAfterCall(ctx: *mut JSContext, enabled: bool);
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
